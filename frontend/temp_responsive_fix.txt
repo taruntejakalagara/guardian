@@ -1,0 +1,4 @@
+We need to:
+1. Import useSafeAreaInsets from react-native-safe-area-context
+2. Calculate bottom spacing dynamically based on screen size
+3. Use SafeAreaView properly
