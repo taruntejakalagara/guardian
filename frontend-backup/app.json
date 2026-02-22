@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "Health & Budget Guardian",
+    "slug": "health-budget-guardian",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": ["ios", "android"],
+    "newArchEnabled": false
+  }
+}
