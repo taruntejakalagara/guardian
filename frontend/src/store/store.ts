@@ -6,6 +6,8 @@ import recipesReducer from './slices/recipesSlice';
 import biometricsReducer from './slices/biometricsSlice';
 import aiReducer from './slices/aiSlice';
 import aiChatReducer from './slices/aiChatSlice';
+import subscriptionReducer from './slices/subscriptionSlice';
+import workoutReducer from './slices/workoutSlice';
 
 export const store = configureStore({
   reducer: {
@@ -16,6 +18,8 @@ export const store = configureStore({
     biometrics: biometricsReducer,
     ai: aiReducer,
     aiChat: aiChatReducer,
+    subscription: subscriptionReducer,
+    workout: workoutReducer,
   },
 });
 

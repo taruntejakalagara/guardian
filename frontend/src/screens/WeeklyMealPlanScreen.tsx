@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Image, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Image, ActivityIndicator, Dimensions, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useNavigation } from '@react-navigation/native';
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
   mealStats: { flexDirection: 'row', gap: 8 },
   statBadge: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
   statText: { fontSize: 12, color: '#fff', fontWeight: '600' },
-  bottomAction: { position: 'absolute', bottom: 0, left: 0, right: 0, overflow: 'hidden' },
+  bottomAction: { position: 'absolute', bottom: Platform.OS === 'ios' ? 90 : 70, left: 0, right: 0, overflow: 'hidden' },
   actionContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 20, paddingBottom: 34 },
   actionTitle: { fontSize: 18, fontWeight: '800', color: '#fff' },
   actionSubtitle: { fontSize: 14, color: 'rgba(255,255,255,0.7)' },

@@ -68,10 +68,36 @@ export class CacheService {
   // Clear user's cache when preferences change
   static async clearUserCache(userId: string): Promise<void> {
     try {
-      await redis.del(`meal_plan:${userId}`, `decision:${userId}`);
+      await redis.del(`meal_plan:${userId}`, `decision:${userId}`, `sub:${userId}`);
       console.log(`[Cache] Cleared cache for user ${userId}`);
     } catch (error) {
       console.error('[Cache] Clear error:', error);
+    }
+  }
+
+  // Generic get/set with TTL (used by subscription middleware, etc.)
+  static async get(key: string): Promise<string | null> {
+    try {
+      return await redis.get(key);
+    } catch (error) {
+      console.error('[Cache] Generic get error:', error);
+      return null;
+    }
+  }
+
+  static async setWithTTL(key: string, value: string, ttlSeconds: number): Promise<void> {
+    try {
+      await redis.setex(key, ttlSeconds, value);
+    } catch (error) {
+      console.error('[Cache] Generic set error:', error);
+    }
+  }
+
+  static async del(key: string): Promise<void> {
+    try {
+      await redis.del(key);
+    } catch (error) {
+      console.error('[Cache] Del error:', error);
     }
   }
 }

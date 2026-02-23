@@ -38,7 +38,7 @@ After collecting all information, tell them "You're all set! Let's start cooking
 Help them with meal recommendations, recipe suggestions, and cooking guidance. Be helpful, friendly, and concise.`;
 
   const model = genAI.getGenerativeModel({ 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-2.0-flash',
     systemInstruction: systemPrompt,
   });
 
@@ -146,7 +146,7 @@ Respond in this EXACT format:
 
 Guardian Tip: Explain in 1-2 sentences WHY this dish is perfect based on their recovery=${recovery}% and strain=${strain}.`;
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
   try {
     const result = await model.generateContent(prompt);
@@ -216,7 +216,7 @@ Response format:
   "missingSubstitutions": [{"missing": "butter", "use": "olive oil", "reason": "healthier fat"}]
 }`;
 
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
 
   try {
     const result = await model.generateContent(prompt);

@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 // ─── ENVIRONMENT ─────────────────────────────────────────────────────────────
 // In production, replace with your deployed backend URL.
 // For local dev, this points to your Docker Compose backend.
-const DEV_API_URL = 'http://10.1.10.219:3000/api';
+const DEV_API_URL = 'http://192.168.12.205:3000/api';
 const PROD_API_URL = 'https://api.healthbudgetguardian.com/api';
 
 export const API_BASE_URL = __DEV__ ? DEV_API_URL : PROD_API_URL;
@@ -19,11 +19,15 @@ export const APP_NAME = 'Health & Budget Guardian';
 // ─── FEATURE FLAGS ───────────────────────────────────────────────────────────
 export const FEATURES = {
   healthkit: true,
-  whoop: false,               // Phase 4
-  youtubeHarvester: false,    // Phase 3
-  localSourceMode: false,     // Phase 3
-  recipeMorpher: true,
+  whoop: false,               // Phase 4 — wearable integration
+  youtubeHarvester: true,     // ✅ Ported from hh
+  localSourceMode: false,     // Phase 4
+  recipeMorpher: true,        // ✅ Ported from hh
   pushNotifications: true,
+  foodCamera: true,           // ✅ Ported from hh
+  workouts: true,             // ✅ Ported from health
+  achievements: true,         // ✅ Ported from health
+  subscriptions: true,        // ✅ NEW — RevenueCat
 };
 
 // ─── BUDGET CONSTANTS ────────────────────────────────────────────────────────

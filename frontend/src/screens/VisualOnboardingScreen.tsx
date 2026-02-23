@@ -114,8 +114,8 @@ export default function VisualOnboardingScreen() {
         mealBudgetPreference: mealBudget,
       });
 
-      // Seed sample data for pilot
-      await apiClient.post('/life-guardian/seed-pilot-data');
+      // Seed sample data for pilot (fire and forget — don't block onboarding)
+      apiClient.post('/life-guardian/seed-pilot-data').catch(() => {});
 
       navigation.navigate('Main' as never);
     } catch (error) {

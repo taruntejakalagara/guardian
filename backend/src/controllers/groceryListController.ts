@@ -57,7 +57,7 @@ JSON format:
 {"weeklyPlan":[{"day":"Mon","dishName":"Name","cuisine":"X","cost":12,"prepTime":25,"calories":400,"protein":30,"ingredients":[{"name":"X","amount":"1lb","inPantry":false}]}],"totalCost":80,"pantryUsage":"50%"}`;
 
     const model = genAI.getGenerativeModel({ 
-      model: 'gemini-2.5-flash',
+      model: 'gemini-2.0-flash',
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: 2000, // Limit output = faster
@@ -131,7 +131,7 @@ export async function generateGroceryList(req: Request, res: Response): Promise<
 JSON: {"groceryList":[{"section":"Produce","aisle":"1","items":[{"name":"X","amount":"1lb","estimatedCost":3}]}],"totalEstimatedCost":50,"itemCount":10,"storeTip":"X"}`;
 
   const model = genAI.getGenerativeModel({ 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-2.0-flash',
     generationConfig: {
       temperature: 0.5,
       maxOutputTokens: 1500,

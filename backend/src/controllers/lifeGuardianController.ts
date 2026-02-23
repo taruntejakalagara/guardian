@@ -80,7 +80,7 @@ export async function saveUserPreferences(req: Request, res: Response): Promise<
       gut_health: 380,
     };
 
-    const primaryGoal = fitnessGoals[0] || 'energy';
+    const primaryGoal = (fitnessGoals && fitnessGoals[0]) || 'energy';
     const initialBudget = budgetMap[primaryGoal] || 400;
 
     console.log('[SAVE PREFS] Inserting budget with userId:', userId, 'budget:', initialBudget);

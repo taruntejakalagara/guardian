@@ -1,406 +1,300 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, ScrollView, Animated } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import {
+  View, Text, StyleSheet, TouchableOpacity, ScrollView, Image,
+  ActivityIndicator, Platform, StatusBar,
+} from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import * as Speech from 'expo-speech';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { Colors, Spacing, BorderRadius, Typography } from '../constants/colors';
+import apiClient from '../services/apiClient';
+
+const C = {
+  bg: '#FAFAFA', card: '#FFF', text: '#1A1A1A', sub: '#717171',
+  muted: '#A0A0A0', green: '#06C167', greenBg: '#E8F8EE',
+  border: '#EBEBEB', softBg: '#F3F3F3', red: '#EF4444',
+};
+
+interface Ingredient {
+  name: string;
+  amount: string;
+  checked: boolean;
+  inPantry?: boolean;
+}
 
 interface CookingStep {
   step: number;
   instruction: string;
-  duration?: string;
+  duration?: number; // seconds
   tip?: string;
 }
 
 export default function VoiceCookingGuideScreen() {
-  const navigation = useNavigation();
+  const nav = useNavigation();
   const route = useRoute();
+  const insets = useSafeAreaInsets();
   const { dish } = route.params as any;
 
-  const [currentStep, setCurrentStep] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [steps, setSteps] = useState<CookingStep[]>([]);
-  const progressAnim = new Animated.Value(0);
+  const [loading, setLoading] = useState(true);
+  const [allChecked, setAllChecked] = useState(false);
+
+  useEffect(() => { generateRecipe(); }, []);
 
   useEffect(() => {
-    loadCookingSteps();
-  }, []);
+    setAllChecked(ingredients.length > 0 && ingredients.every(i => i.checked));
+  }, [ingredients]);
 
-  useEffect(() => {
-    // Animate progress bar
-    Animated.timing(progressAnim, {
-      toValue: (currentStep / steps.length) * 100,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  }, [currentStep, steps.length]);
+  const generateRecipe = async () => {
+    setLoading(true);
+    try {
+      const r = await apiClient.post('/gemini/conversation', {
+        messages: [
+          { role: 'user', content: `Generate a detailed recipe for "${dish.dish || dish.name}" (${dish.cuisine} cuisine).
+Return ONLY a JSON object with:
+- "ingredients": array of {"name":"ingredient","amount":"quantity with unit"}
+- "steps": array of {"step":1,"instruction":"Clear instruction","duration":seconds_or_null,"tip":"optional tip"}
+Keep it ${dish.prepTime || 20} minutes or less. JSON only, no markdown.` }
+        ],
+      });
 
-  const loadCookingSteps = async () => {
-    // TODO: Get from API - for now use mock data
-    const mockSteps: CookingStep[] = [
-      {
-        step: 1,
-        instruction: "Gather all ingredients: chicken breast, vegetables, olive oil, and spices.",
-        duration: "2 min",
-        tip: "Prep everything before you start cooking - it makes the process much smoother!",
-      },
-      {
-        step: 2,
-        instruction: "Heat 2 tablespoons of olive oil in a large pan over medium-high heat.",
-        duration: "2 min",
-        tip: "Wait until the oil shimmers before adding ingredients.",
-      },
-      {
-        step: 3,
-        instruction: "Season the chicken with salt, pepper, and your favorite spices. Add to the hot pan.",
-        duration: "1 min",
-      },
-      {
-        step: 4,
-        instruction: "Cook chicken for 6-7 minutes on each side until golden brown and cooked through.",
-        duration: "14 min",
-        tip: "Don't flip too early - let it develop a nice crust!",
-      },
-      {
-        step: 5,
-        instruction: "Add chopped vegetables to the pan. Stir frequently for 5-6 minutes.",
-        duration: "6 min",
-      },
-      {
-        step: 6,
-        instruction: "Plate your dish, garnish with fresh herbs, and enjoy!",
-        duration: "1 min",
-        tip: "Let the chicken rest for 2 minutes before cutting for juicier results.",
-      },
-    ];
-    setSteps(mockSteps);
+      const text = r.data.response || r.data.message || '';
+      let parsed: any = null;
+
+      try { parsed = JSON.parse(text); } catch {
+        const match = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+        if (match) try { parsed = JSON.parse(match[1]); } catch {}
+        if (!parsed) {
+          const objMatch = text.match(/\{[\s\S]*\}/);
+          if (objMatch) try { parsed = JSON.parse(objMatch[0]); } catch {}
+        }
+      }
+
+      if (parsed?.ingredients) {
+        setIngredients(parsed.ingredients.map((i: any) => ({ ...i, checked: false })));
+        setSteps(parsed.steps || []);
+      } else {
+        throw new Error('Parse failed');
+      }
+    } catch (err) {
+      console.error('Recipe gen error:', err);
+      // Fallback
+      setIngredients([
+        { name: 'Main protein', amount: '200g', checked: false },
+        { name: 'Vegetables', amount: '1 cup', checked: false },
+        { name: 'Olive oil', amount: '2 tbsp', checked: false },
+        { name: 'Salt & pepper', amount: 'To taste', checked: false },
+        { name: 'Garlic', amount: '2 cloves', checked: false },
+        { name: 'Rice or grain', amount: '1 cup', checked: false },
+      ]);
+      setSteps([
+        { step: 1, instruction: 'Prep all ingredients — wash, chop, and measure everything.', duration: 120 },
+        { step: 2, instruction: 'Heat oil in a pan over medium-high heat.', duration: 60 },
+        { step: 3, instruction: 'Cook protein until golden on both sides.', duration: 300, tip: 'Don\'t move it too much — let it develop a nice sear.' },
+        { step: 4, instruction: 'Add vegetables and cook until tender.', duration: 240 },
+        { step: 5, instruction: 'Season with salt, pepper, and garlic.', duration: 60 },
+        { step: 6, instruction: 'Serve over rice or grain. Enjoy!', tip: 'Squeeze fresh lemon for extra brightness.' },
+      ]);
+    } finally { setLoading(false); }
   };
 
-  const speakStep = (step: CookingStep) => {
-    const text = `Step ${step.step}. ${step.instruction}`;
-    Speech.speak(text, {
-      rate: 0.85,
-      pitch: 1.0,
-      onStart: () => setIsPlaying(true),
-      onDone: () => setIsPlaying(false),
-    });
-  };
-
-  const handleNext = () => {
+  const toggleIngredient = (index: number) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (currentStep < steps.length - 1) {
-      setCurrentStep(currentStep + 1);
-      speakStep(steps[currentStep + 1]);
-    } else {
-      // Cooking complete!
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      navigation.goBack();
-    }
+    setIngredients(prev => prev.map((item, i) =>
+      i === index ? { ...item, checked: !item.checked } : item
+    ));
   };
 
-  const handlePrevious = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (currentStep > 0) {
-      setCurrentStep(currentStep - 1);
-      speakStep(steps[currentStep - 1]);
-    }
-  };
-
-  const handlePlayPause = () => {
+  const checkAll = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    if (isPlaying) {
-      Speech.stop();
-      setIsPlaying(false);
-    } else {
-      speakStep(steps[currentStep]);
-    }
+    const allDone = ingredients.every(i => i.checked);
+    setIngredients(prev => prev.map(i => ({ ...i, checked: !allDone })));
   };
 
-  if (steps.length === 0) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <LinearGradient colors={['#667eea', '#764ba2']} style={StyleSheet.absoluteFill} />
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading recipe...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const startCooking = () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    nav.navigate('CookingMode' as never, {
+      dish,
+      steps,
+      ingredients,
+    } as never);
+  };
 
-  const step = steps[currentStep];
+  if (loading) return (
+    <View style={s.loader}>
+      <StatusBar barStyle="dark-content" />
+      <ActivityIndicator size="large" color={C.text} />
+      <Text style={s.loaderTxt}>Preparing your recipe...</Text>
+      <Text style={s.loaderSub}>{dish.dish || dish.name}</Text>
+    </View>
+  );
+
+  const checkedCount = ingredients.filter(i => i.checked).length;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#667eea', '#764ba2']} style={StyleSheet.absoluteFill} />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.backIcon}>←</Text>
-        </TouchableOpacity>
-        <View style={styles.headerContent}>
-          <Text style={styles.dishName}>{dish?.dish || 'Cooking Guide'}</Text>
-          <Text style={styles.stepCounter}>Step {currentStep + 1} of {steps.length}</Text>
+    <View style={s.root}>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={[s.header, { paddingTop: insets.top + 8 }]}>
+          <TouchableOpacity style={s.backBtn} onPress={() => nav.goBack()}>
+            <Text style={s.backTxt}>← Back</Text>
+          </TouchableOpacity>
         </View>
-      </View>
 
-      {/* Progress bar */}
-      <View style={styles.progressContainer}>
-        <Animated.View 
-          style={[
-            styles.progressBar, 
-            { width: progressAnim.interpolate({
-              inputRange: [0, 100],
-              outputRange: ['0%', '100%']
-            })}
-          ]} 
-        />
-      </View>
-
-      {/* Main content */}
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
-        <View style={styles.stepCard}>
-          <View style={styles.stepHeader}>
-            <View style={styles.stepBadge}>
-              <Text style={styles.stepNumber}>{step.step}</Text>
-            </View>
-            {step.duration && (
-              <View style={styles.durationBadge}>
-                <Text style={styles.durationText}>⏱️ {step.duration}</Text>
-              </View>
-            )}
+        {/* Dish info */}
+        <View style={s.dishInfo}>
+          <View style={s.dishBadge}>
+            <Text style={s.dishBadgeTxt}>{dish.cuisine}</Text>
           </View>
+          <Text style={s.dishName}>{dish.dish || dish.name}</Text>
+          <View style={s.metaRow}>
+            <Text style={s.metaItem}>{dish.calories} cal</Text>
+            <Text style={s.metaDot}>·</Text>
+            <Text style={s.metaItem}>{dish.prepTime} min</Text>
+            <Text style={s.metaDot}>·</Text>
+            <Text style={s.metaItem}>${dish.cost}</Text>
+            <Text style={s.metaDot}>·</Text>
+            <Text style={s.metaItem}>{steps.length} steps</Text>
+          </View>
+        </View>
 
-          <Text style={styles.instruction}>{step.instruction}</Text>
+        {/* Ingredients section */}
+        <View style={s.section}>
+          <View style={s.sectionHeader}>
+            <Text style={s.sectionTitle}>Ingredients</Text>
+            <TouchableOpacity onPress={checkAll}>
+              <Text style={s.checkAllTxt}>
+                {ingredients.every(i => i.checked) ? 'Uncheck all' : 'Check all'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={s.sectionSub}>
+            {checkedCount}/{ingredients.length} gathered — check off what you have
+          </Text>
 
-          {step.tip && (
-            <View style={styles.tipBox}>
-              <Text style={styles.tipIcon}>💡</Text>
-              <Text style={styles.tipText}>{step.tip}</Text>
+          {ingredients.map((ing, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[s.ingRow, ing.checked && s.ingChecked]}
+              onPress={() => toggleIngredient(i)}
+              activeOpacity={0.7}
+            >
+              <View style={[s.checkbox, ing.checked && s.checkboxDone]}>
+                {ing.checked && <Text style={s.checkmark}>✓</Text>}
+              </View>
+              <View style={s.ingInfo}>
+                <Text style={[s.ingName, ing.checked && s.ingNameDone]}>{ing.name}</Text>
+                <Text style={s.ingAmount}>{ing.amount}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Steps preview */}
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>Steps Preview</Text>
+          <Text style={s.sectionSub}>{steps.length} steps · Detailed guide in cooking mode</Text>
+
+          {steps.slice(0, 3).map((step, i) => (
+            <View key={i} style={s.stepPreview}>
+              <View style={s.stepNum}>
+                <Text style={s.stepNumTxt}>{step.step}</Text>
+              </View>
+              <Text style={s.stepText} numberOfLines={2}>{step.instruction}</Text>
             </View>
+          ))}
+          {steps.length > 3 && (
+            <Text style={s.moreSteps}>+{steps.length - 3} more steps...</Text>
           )}
         </View>
-
-        {/* Voice control */}
-        <TouchableOpacity style={styles.voiceButton} onPress={handlePlayPause}>
-          <LinearGradient
-            colors={isPlaying ? ['#f093fb', '#f5576c'] : ['#4facfe', '#00f2fe']}
-            style={styles.voiceGradient}
-          >
-            <Text style={styles.voiceIcon}>{isPlaying ? '⏸️' : '🔊'}</Text>
-            <Text style={styles.voiceLabel}>
-              {isPlaying ? 'Pause' : 'Read Aloud'}
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
       </ScrollView>
 
-      {/* Navigation buttons */}
-      <View style={styles.navigationButtons}>
-        <TouchableOpacity 
-          style={[styles.navButton, currentStep === 0 && styles.navButtonDisabled]}
-          onPress={handlePrevious}
-          disabled={currentStep === 0}
+      {/* Fixed bottom CTA */}
+      <View style={[s.bottomCta, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+        <TouchableOpacity
+          style={[s.readyBtn, !allChecked && s.readyBtnDisabled]}
+          onPress={startCooking}
+          activeOpacity={0.85}
         >
-          <Text style={styles.navButtonText}>← Previous</Text>
+          <Text style={s.readyTxt}>
+            {allChecked ? "I'm Ready — Let's Cook! 🔥" : `Gather Ingredients (${checkedCount}/${ingredients.length})`}
+          </Text>
         </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.navButtonPrimary}
-          onPress={handleNext}
-        >
-          <LinearGradient
-            colors={['#f093fb', '#f5576c']}
-            style={styles.navButtonGradient}
-          >
-            <Text style={styles.navButtonPrimaryText}>
-              {currentStep === steps.length - 1 ? '✓ Done!' : 'Next →'}
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
+        {!allChecked && (
+          <TouchableOpacity onPress={startCooking} style={s.skipBtn}>
+            <Text style={s.skipTxt}>Skip to cooking →</Text>
+          </TouchableOpacity>
+        )}
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.bg },
+  loader: { flex: 1, backgroundColor: C.bg, justifyContent: 'center', alignItems: 'center' },
+  loaderTxt: { marginTop: 16, fontSize: 15, color: C.text, fontWeight: '600' },
+  loaderSub: { marginTop: 4, fontSize: 13, color: C.sub },
+
+  header: { paddingHorizontal: 20, paddingBottom: 8 },
+  backBtn: { alignSelf: 'flex-start' },
+  backTxt: { fontSize: 15, color: C.sub, fontWeight: '600' },
+
+  dishInfo: { paddingHorizontal: 20, marginBottom: 24 },
+  dishBadge: { alignSelf: 'flex-start', backgroundColor: C.softBg, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, marginBottom: 8 },
+  dishBadgeTxt: { fontSize: 11, fontWeight: '700', color: C.sub, textTransform: 'uppercase', letterSpacing: 0.4 },
+  dishName: { fontSize: 28, fontWeight: '800', color: C.text, letterSpacing: -0.5, marginBottom: 8 },
+  metaRow: { flexDirection: 'row', alignItems: 'center' },
+  metaItem: { fontSize: 13, color: C.sub, fontWeight: '600' },
+  metaDot: { fontSize: 13, color: C.muted, marginHorizontal: 6 },
+
+  section: { paddingHorizontal: 20, marginBottom: 24 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: C.text, letterSpacing: -0.2 },
+  sectionSub: { fontSize: 12, color: C.muted, fontWeight: '500', marginTop: 2, marginBottom: 14 },
+  checkAllTxt: { fontSize: 13, color: C.green, fontWeight: '600' },
+
+  ingRow: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: C.card,
+    borderRadius: 10, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: C.border,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  ingChecked: { backgroundColor: C.greenBg, borderColor: C.green + '30' },
+  checkbox: {
+    width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.border,
+    alignItems: 'center', justifyContent: 'center', marginRight: 12,
   },
-  loadingText: {
-    fontSize: 18,
-    color: '#fff',
-    fontWeight: '600',
+  checkboxDone: { backgroundColor: C.green, borderColor: C.green },
+  checkmark: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  ingInfo: { flex: 1 },
+  ingName: { fontSize: 15, fontWeight: '600', color: C.text },
+  ingNameDone: { textDecorationLine: 'line-through', color: C.muted },
+  ingAmount: { fontSize: 12, color: C.sub, fontWeight: '500', marginTop: 1 },
+
+  stepPreview: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 12 },
+  stepNum: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: C.softBg,
+    alignItems: 'center', justifyContent: 'center', marginRight: 12, marginTop: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.base,
-    paddingTop: Spacing.base,
-    paddingBottom: Spacing.md,
+  stepNumTxt: { fontSize: 13, fontWeight: '700', color: C.text },
+  stepText: { flex: 1, fontSize: 14, color: C.sub, fontWeight: '500', lineHeight: 20 },
+  moreSteps: { fontSize: 13, color: C.muted, fontWeight: '500', fontStyle: 'italic', marginLeft: 40 },
+
+  bottomCta: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    backgroundColor: C.bg, paddingTop: 12, paddingHorizontal: 20,
+    borderTopWidth: 1, borderTopColor: C.border,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.md,
+  readyBtn: {
+    backgroundColor: C.text, borderRadius: 12, paddingVertical: 16, alignItems: 'center',
   },
-  backIcon: {
-    fontSize: 24,
-    color: '#fff',
-  },
-  headerContent: {
-    flex: 1,
-  },
-  dishName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#fff',
-    marginBottom: 2,
-  },
-  stepCounter: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-  },
-  progressContainer: {
-    height: 4,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    marginHorizontal: Spacing.base,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: '#fff',
-    borderRadius: 2,
-  },
-  content: {
-    flex: 1,
-    padding: Spacing.base,
-  },
-  contentContainer: {
-    paddingBottom: Spacing.xxl,
-  },
-  stepCard: {
-    backgroundColor: 'rgba(255,255,255,0.95)',
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.lg,
-    marginBottom: Spacing.lg,
-  },
-  stepHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.md,
-  },
-  stepBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#667eea',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNumber: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#fff',
-  },
-  durationBadge: {
-    backgroundColor: 'rgba(102, 126, 234, 0.1)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  durationText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#667eea',
-  },
-  instruction: {
-    fontSize: 18,
-    lineHeight: 28,
-    color: '#2D1810',
-    marginBottom: Spacing.md,
-  },
-  tipBox: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255, 193, 7, 0.1)',
-    padding: Spacing.base,
-    borderRadius: BorderRadius.lg,
-    borderLeftWidth: 3,
-    borderLeftColor: '#FFC107',
-  },
-  tipIcon: {
-    fontSize: 20,
-    marginRight: Spacing.sm,
-  },
-  tipText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#8B4513',
-  },
-  voiceButton: {
-    marginBottom: Spacing.lg,
-  },
-  voiceGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.base,
-    borderRadius: BorderRadius.xl,
-    gap: 8,
-  },
-  voiceIcon: {
-    fontSize: 24,
-  },
-  voiceLabel: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#fff',
-  },
-  navigationButtons: {
-    flexDirection: 'row',
-    paddingHorizontal: Spacing.base,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.sm,
-  },
-  navButton: {
-    flex: 1,
-    paddingVertical: Spacing.base,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: BorderRadius.xl,
-    alignItems: 'center',
-  },
-  navButtonDisabled: {
-    opacity: 0.3,
-  },
-  navButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  navButtonPrimary: {
-    flex: 1,
-  },
-  navButtonGradient: {
-    paddingVertical: Spacing.base,
-    borderRadius: BorderRadius.xl,
-    alignItems: 'center',
-  },
-  navButtonPrimaryText: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#fff',
-  },
+  readyBtnDisabled: { backgroundColor: C.muted },
+  readyTxt: { fontSize: 16, fontWeight: '700', color: '#fff', letterSpacing: 0.1 },
+  skipBtn: { alignItems: 'center', marginTop: 10 },
+  skipTxt: { fontSize: 13, color: C.sub, fontWeight: '600' },
 });

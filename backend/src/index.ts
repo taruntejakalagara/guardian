@@ -1,6 +1,7 @@
 import app from './app';
 import config from './config/env';
 import { testAuth } from './middleware/testAuth';
+import { startNotificationCron, startDailyResetCron } from './services/notificationService';
 
 import onboardingRoutes from './routes/onboardingRoutes';
 import lifeStageRoutes from './routes/lifeStageRoutes';
@@ -22,4 +23,8 @@ app.listen(PORT, () => {
   console.log(`  Running on http://localhost:${PORT}`);
   console.log(`  Environment: ${config.nodeEnv}`);
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+
+  // Start background jobs
+  startNotificationCron(30);  // Scan every 30 minutes
+  startDailyResetCron();      // Midnight usage reset
 });

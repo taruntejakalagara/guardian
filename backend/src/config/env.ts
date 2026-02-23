@@ -38,7 +38,10 @@ const config = {
 
   // External APIs
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
+  geminiApiKey: process.env.GEMINI_API_KEY || '',
   googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
+  revenuecatWebhookSecret: process.env.REVENUECAT_WEBHOOK_SECRET || '',
+  revenuecatApiKey: process.env.REVENUECAT_API_KEY || '',
 };
 
 export default config;
